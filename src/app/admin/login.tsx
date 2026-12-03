@@ -49,7 +49,7 @@ function randomSalt(): string {
 // 3) Web3Forms access key stored locally (create free at web3forms.com).
 // Every request has a hard timeout so the UI can never spin forever.
 
-const FETCH_TIMEOUT_MS = 15000
+const FETCH_TIMEOUT_MS = 12000
 
 function fetchWithTimeout(url: string, opts: RequestInit): Promise<Response> {
   const ctrl = new AbortController()
@@ -59,10 +59,11 @@ function fetchWithTimeout(url: string, opts: RequestInit): Promise<Response> {
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
-async function tryFormSubmit(text: string): Promise<{ ok: boolean; msg?: string }> {
+async function tryFormSubmit(text: string, onStatus?: (s: string) => void): Promise<{ ok: boolean; msg?: string }> {
   // Up to 2 attempts — FormSubmit sometimes fronts requests with a
   // security check; a retry after a short pause usually gets through.
   for (let attempt = 1; attempt <= 2; attempt++) {
+    onStatus?.(attempt === 1 ? 'Sending via FormSubmit…' : 'Retrying via FormSubmit…')
     try {
       const res = await fetchWithTimeout('https://formsubmit.co/ajax/pixelwiresolutions@yahoo.com', {
         method: 'POST',
@@ -95,7 +96,8 @@ async function tryFormSubmit(text: string): Promise<{ ok: boolean; msg?: string 
 }
 
 // 1) Server relay — sends from the site's own mailbox via the Vercel API
-async function tryServerRelay(text: string): Promise<{ ok: boolean; configured: boolean; msg?: string }> {
+async function tryServerRelay(text: string, onStatus?: (s: string) => void): Promise<{ ok: boolean; configured: boolean; msg?: string }> {
+  onStatus?.('Contacting the site email relay…')
   try {
     const res = await fetchWithTimeout(getApiUrl('/api/admin/forgot-password'), {
       method: 'POST',
@@ -113,19 +115,20 @@ async function tryServerRelay(text: string): Promise<{ ok: boolean; configured: 
   }
 }
 
-async function sendResetEmail(code: string): Promise<{ ok: boolean; msg?: string }> {
+async function sendResetEmail(code: string, onStatus?: (s: string) => void): Promise<{ ok: boolean; msg?: string }> {
   const text =
     `Your PixelWire Solutions admin password reset code is: ${code}\n\n` +
     `This code expires in 15 minutes.\n` +
     `If you did not request a password reset, you can safely ignore this email.`
 
   // 1) Server relay (own mailbox via the API backend)
-  const server = await tryServerRelay(text)
+  const server = await tryServerRelay(text, onStatus)
   if (server.ok) return { ok: true }
 
   // 2) Web3Forms — if the owner saved a key, prefer it (fast and reliable)
   const savedKey = localStorage.getItem('pw_mail_key')
   if (savedKey) {
+    onStatus?.('Sending via Web3Forms…')
     try {
       const res = await fetchWithTimeout('https://api.web3forms.com/submit', {
         method: 'POST',
@@ -146,7 +149,7 @@ async function sendResetEmail(code: string): Promise<{ ok: boolean; msg?: string
   }
 
   // 3) FormSubmit — zero setup (first use sends a one-time activation email)
-  const primary = await tryFormSubmit(text)
+  const primary = await tryFormSubmit(text, onStatus)
   if (primary.ok) return primary
 
   return { ok: false, msg: primary.msg || 'No working email relay. See setup below.' }
@@ -168,6 +171,7 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
   // forgot step 1 (email)
   const [email, setEmail] = useState(RECOVERY_EMAIL)
   const [info, setInfo] = useState('')
+  const [status, setStatus] = useState('')
   const [showRelaySetup, setShowRelaySetup] = useState(false)
   const [web3Key, setWeb3Key] = useState('')
 
@@ -230,10 +234,12 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
       return
     }
     setLoading(true)
+    setStatus('')
 
     const resetCode = randomCode()
-    const result = await sendResetEmail(resetCode)
+    const result = await sendResetEmail(resetCode, setStatus)
 
+    setStatus('')
     if (result.ok) {
       // Store the code hash locally (never the code itself)
       const salt = randomSalt()
@@ -439,6 +445,15 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
                     {info}
                   </div>
                 )}
+                {status && (
+                  <div className="flex items-center gap-2 text-blue-300 text-xs bg-blue-500/10 border border-blue-500/20 rounded-lg px-3 py-2">
+                    <svg className="animate-spin h-3.5 w-3.5 flex-shrink-0" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                    </svg>
+                    {status}
+                  </div>
+                )}
 
                 {showRelaySetup && (
                   <div className="text-xs text-slate-300 bg-slate-900/60 border border-slate-600/40 rounded-lg px-3 py-3 space-y-2">
@@ -465,7 +480,7 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
                         Save
                       </button>
                     </div>
-                    <p><b>Option 3</b> — FormSubmit: press "Send Code" again; the first time FormSubmit emails a one-time activation link — click Confirm, then request the code once more.</p>
+                    <p><b>Option 3</b> — FormSubmit: press "Send Code" again. The first time, FormSubmit emails a one-time <b>"Activate Form"</b> link to {RECOVERY_EMAIL} — open that email, click Confirm, then request the code once more. (An activation email may already be waiting in the inbox from an earlier attempt.)</p>
                   </div>
                 )}
 
@@ -514,6 +529,16 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
               {info && (
                 <div className="mb-4 text-green-400 text-sm bg-green-500/10 border border-green-500/20 rounded-lg px-3 py-2">
                   {info}
+                </div>
+              )}
+
+              {status && (
+                <div className="mb-4 flex items-center gap-2 text-blue-300 text-xs bg-blue-500/10 border border-blue-500/20 rounded-lg px-3 py-2">
+                  <svg className="animate-spin h-3.5 w-3.5 flex-shrink-0" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                  </svg>
+                  {status}
                 </div>
               )}
 
@@ -594,10 +619,11 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
                 <button
                   type="button"
                   onClick={async () => {
-                    setError(''); setInfo('')
+                    setError(''); setInfo(''); setStatus('')
                     setLoading(true)
                     const resetCode = randomCode()
-                    const result = await sendResetEmail(resetCode)
+                    const result = await sendResetEmail(resetCode, setStatus)
+                    setStatus('')
                     if (result.ok) {
                       const salt = randomSalt()
                       localStorage.setItem('pw_reset_salt', salt)
