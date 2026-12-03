@@ -60,8 +60,10 @@ function fetchWithTimeout(url: string, opts: RequestInit): Promise<Response> {
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 async function tryFormSubmit(text: string, onStatus?: (s: string) => void): Promise<{ ok: boolean; msg?: string }> {
-  // Up to 2 attempts — FormSubmit sometimes fronts requests with a
-  // security check; a retry after a short pause usually gets through.
+  // Up to 2 attempts — but ONLY retry when the first response was a
+  // security-check page (a short pause usually gets through). A network
+  // timeout is never retried: if the host is unreachable a second 12s
+  // wait just doubles the spinner time for nothing.
   for (let attempt = 1; attempt <= 2; attempt++) {
     onStatus?.(attempt === 1 ? 'Sending via FormSubmit…' : 'Retrying via FormSubmit…')
     try {
@@ -87,16 +89,41 @@ async function tryFormSubmit(text: string, onStatus?: (s: string) => void): Prom
       if (attempt === 1) { await sleep(1500); continue }
       return { ok: false, msg: 'The email relay is busy (security check). Please try again in a minute.' }
     } catch {
-      // network error / timeout — retry once, then give up
-      if (attempt === 1) { await sleep(1500); continue }
-      return { ok: false, msg: 'Could not reach the email service (connection timed out). Check your internet and try again.' }
+      // network error / timeout — fail fast and point at the working option
+      return {
+        ok: false,
+        msg: 'Could not reach the email service (connection timed out). This network cannot reach formsubmit.co — set up the Web3Forms option below (about 1 minute), then press "Send Code" again.',
+      }
     }
   }
   return { ok: false, msg: 'Email relay unavailable.' }
 }
 
+// Quick probe of the server-side relay. Cached for the page session so
+// repeated "Send Code" clicks do not repeat the round-trip. On the current
+// production backend this route is not deployed yet (404) → unconfigured.
+let relayStatusCache: 'unknown' | 'configured' | 'unconfigured' = 'unknown'
+
+async function relayConfigured(): Promise<boolean> {
+  if (relayStatusCache === 'configured') return true
+  try {
+    const res = await fetchWithTimeout(getApiUrl('/api/admin/forgot-password'), {})
+    const ct = res.headers.get('content-type') || ''
+    if (ct.includes('application/json')) {
+      const data = await res.json().catch(() => ({}) as Record<string, unknown>)
+      relayStatusCache = data.configured === true ? 'configured' : 'unconfigured'
+      return relayStatusCache === 'configured'
+    }
+  } catch {}
+  relayStatusCache = 'unconfigured'
+  return false
+}
+
 // 1) Server relay — sends from the site's own mailbox via the Vercel API
 async function tryServerRelay(text: string, onStatus?: (s: string) => void): Promise<{ ok: boolean; configured: boolean; msg?: string }> {
+  // Skip the POST entirely when the probe already knows the relay is not
+  // deployed / not configured.
+  if (!(await relayConfigured())) return { ok: false, configured: false }
   onStatus?.('Contacting the site email relay…')
   try {
     const res = await fetchWithTimeout(getApiUrl('/api/admin/forgot-password'), {
@@ -152,7 +179,10 @@ async function sendResetEmail(code: string, onStatus?: (s: string) => void): Pro
   const primary = await tryFormSubmit(text, onStatus)
   if (primary.ok) return primary
 
-  return { ok: false, msg: primary.msg || 'No working email relay. See setup below.' }
+  return {
+    ok: false,
+    msg: primary.msg || 'No working email relay. Complete the email delivery setup below (Option 1 takes about a minute), then press "Send Code" again.',
+  }
 }
 
 interface AdminLoginProps {
@@ -174,6 +204,7 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
   const [status, setStatus] = useState('')
   const [showRelaySetup, setShowRelaySetup] = useState(false)
   const [web3Key, setWeb3Key] = useState('')
+  const [savingKey, setSavingKey] = useState(false)
 
   // forgot step 2 (code + new password)
   const [code, setCode] = useState('')
@@ -301,11 +332,59 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
     setView('resetDone')
   }
 
-  const saveRelayKey = () => {
-    if (web3Key.trim()) {
-      localStorage.setItem('pw_mail_key', web3Key.trim())
-      setInfo('Web3Forms key saved. Press "Send Code" again.')
-      setShowRelaySetup(false)
+  const saveRelayKey = async () => {
+    const key = web3Key.trim()
+    if (!key || savingKey) return
+    setSavingKey(true)
+    setInfo('Verifying Web3Forms key…')
+    setError('')
+    try {
+      // Send a one-time test email so a wrong key (or a key tied to a
+      // different inbox) is caught immediately, before a reset code
+      // depends on it.
+      const res = await fetchWithTimeout('https://api.web3forms.com/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          access_key: key,
+          subject: 'PixelWire Admin — Web3Forms key verified',
+          from_name: 'PixelWire Admin',
+          message:
+            'This is a one-time test to verify your Web3Forms access key. ' +
+            'If you can read this in ' + RECOVERY_EMAIL + ', password reset codes will reach this inbox. ' +
+            'You can now press "Send Code" on the reset page.',
+        }),
+      })
+      const data = await res.json().catch(() => ({}) as Record<string, unknown>)
+      if (data.success) {
+        localStorage.setItem('pw_mail_key', key)
+        relayStatusCache = 'unconfigured' // key path no longer needs the probe
+        setShowRelaySetup(false)
+        setInfo(
+          'Web3Forms key saved and verified — a test email was just sent to ' + RECOVERY_EMAIL +
+          ' (check the spam folder). Once it arrives, press "Send Code".'
+        )
+      } else {
+        setInfo('')
+        setError(
+          'Web3Forms rejected the key (' + String(data.message || 'invalid key') +
+          '). Make sure the key was created for ' + RECOVERY_EMAIL + ', then paste it again.'
+        )
+      }
+    } catch {
+      setInfo('')
+      setError('Could not reach api.web3forms.com from this network. Check your connection and try again.')
+    }
+    setSavingKey(false)
+  }
+
+  // Probed once when the reset screen opens: if no relay is configured,
+  // reveal the setup panel immediately instead of after a failed send.
+  const probeRelay = async () => {
+    const ok = await relayConfigured()
+    if (!ok) {
+      setShowRelaySetup(true)
+      setInfo('Email delivery is not set up yet — complete Option 1 below (about 1 minute), then press "Send Code".')
     }
   }
 
@@ -398,7 +477,7 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
 
               <div className="mt-4 text-center">
                 <button
-                  onClick={() => { setView('forgot1'); setError(''); setInfo('') }}
+                  onClick={() => { setView('forgot1'); setError(''); setInfo(''); void probeRelay() }}
                   className="text-sm text-blue-400 hover:text-blue-300 transition-colors"
                 >
                   Forgot password?
@@ -457,9 +536,8 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
 
                 {showRelaySetup && (
                   <div className="text-xs text-slate-300 bg-slate-900/60 border border-slate-600/40 rounded-lg px-3 py-3 space-y-2">
-                    <p className="font-semibold text-slate-200">Email delivery setup — pick one option:</p>
-                    <p><b>Option 1 (best)</b> — Server relay: have a Yahoo app password added for {RECOVERY_EMAIL} on the site backend; codes are then sent from your own mailbox automatically. Ask the site developer.</p>
-                    <p><b>Option 2 (do it yourself, ~2 min)</b> — Web3Forms: tap the button, enter {RECOVERY_EMAIL}, submit, then copy the access key they email you and paste it below:</p>
+                    <p className="font-semibold text-slate-200">Email delivery setup — one-time:</p>
+                    <p><b>Option 1 (recommended, ~1 min)</b> — Web3Forms: tap the button, enter {RECOVERY_EMAIL}, submit, then copy the access key they email you and paste it below. "Save &amp; test" sends a one-time check email so you know delivery works:</p>
                     <div className="flex gap-2">
                       <a
                         href="https://web3forms.com/keys"
@@ -474,13 +552,20 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
                         value={web3Key}
                         onChange={(e) => setWeb3Key(e.target.value)}
                         placeholder="Paste Web3Forms access key"
-                        className="flex-1 px-2 py-1.5 bg-slate-900 border border-slate-600/50 rounded text-white text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        className="flex-1 min-w-0 px-2 py-1.5 bg-slate-900 border border-slate-600/50 rounded text-white text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        disabled={savingKey}
                       />
-                      <button type="button" onClick={saveRelayKey} className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 rounded text-white text-xs font-medium transition">
-                        Save
+                      <button
+                        type="button"
+                        onClick={saveRelayKey}
+                        disabled={savingKey || !web3Key.trim()}
+                        className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 rounded text-white text-xs font-medium transition whitespace-nowrap"
+                      >
+                        {savingKey ? 'Verifying…' : 'Save & test'}
                       </button>
                     </div>
-                    <p><b>Option 3</b> — FormSubmit: press "Send Code" again. The first time, FormSubmit emails a one-time <b>"Activate Form"</b> link to {RECOVERY_EMAIL} — open that email, click Confirm, then request the code once more. (An activation email may already be waiting in the inbox from an earlier attempt.)</p>
+                    <p><b>Option 2</b> — FormSubmit: press "Send Code" again. The first time, FormSubmit emails a one-time <b>"Activate Form"</b> link to {RECOVERY_EMAIL} — open that email, click Confirm, then request the code once more. (If attempts keep timing out, this network cannot reach formsubmit.co — use Option 1.)</p>
+                    <p><b>Option 3 (advanced)</b> — Server relay from your own Yahoo mailbox via the site backend. Requires the backend to be redeployed with SMTP settings and a Yahoo app password; currently unavailable. Ask the site developer.</p>
                   </div>
                 )}
 
