@@ -8,6 +8,20 @@ import json
 import os
 import sqlite3
 
+def load_data_from_api():
+    """Fetch products and categories from the live Vercel API (latest data)."""
+    import urllib.request
+    API = "https://temporary-snappy-beryl-va7pr0z.vercel.app/api"
+    req = urllib.request.Request(f"{API}/products?limit=300", headers={"User-Agent": "build-script/1.0"})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        prod_data = json.loads(resp.read())
+    req = urllib.request.Request(f"{API}/categories", headers={"User-Agent": "build-script/1.0"})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        categories = json.loads(resp.read())
+    products = [p for p in prod_data["products"] if p.get("isActive", True)]
+    print(f"Fetched {len(products)} active products, {len(categories)} categories from live API")
+    return products, categories
+
 def load_data(db_path):
     """Load products and categories from the local SQLite database."""
     conn = sqlite3.connect(db_path)
@@ -57,10 +71,14 @@ def main():
     out_dir = os.path.join(base, "docs")
     os.makedirs(out_dir, exist_ok=True)
 
-    # Load data from local database
+    # Load data: live API first (latest data), fall back to local SQLite
     db_path = os.path.join(base, "db", "custom.db")
-    products, categories = load_data(db_path)
-    print(f"Loaded {len(products)} products, {len(categories)} categories from local database")
+    try:
+        products, categories = load_data_from_api()
+    except Exception as e:
+        print(f"Warning: API fetch failed ({e}), falling back to local database")
+        products, categories = load_data(db_path)
+    print(f"Loaded {len(products)} products, {len(categories)} categories")
 
     # Serialize data for embedding in HTML
     products_json = json.dumps(products, ensure_ascii=False)
