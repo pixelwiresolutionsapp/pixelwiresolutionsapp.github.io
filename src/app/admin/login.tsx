@@ -42,9 +42,11 @@ function randomSalt(): string {
 }
 
 // ─── Email relay ───
-// Primary: FormSubmit (no setup required — first use sends a one-time
-//          activation email to the recovery address).
-// Backup:  Web3Forms access key stored locally (create free at web3forms.com).
+// 1) Server relay (Vercel API + own Yahoo SMTP) — most reliable, configured
+//    by the site owner outside this page.
+// 2) FormSubmit (no setup required — first use sends a one-time activation
+//    email to the recovery address).
+// 3) Web3Forms access key stored locally (create free at web3forms.com).
 // Every request has a hard timeout so the UI can never spin forever.
 
 const FETCH_TIMEOUT_MS = 15000
@@ -92,17 +94,40 @@ async function tryFormSubmit(text: string): Promise<{ ok: boolean; msg?: string 
   return { ok: false, msg: 'Email relay unavailable.' }
 }
 
+// 1) Server relay — sends from the site's own mailbox via the Vercel API
+async function tryServerRelay(text: string): Promise<{ ok: boolean; configured: boolean; msg?: string }> {
+  try {
+    const res = await fetchWithTimeout(getApiUrl('/api/admin/forgot-password'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subject: RESET_EMAIL, message: text }),
+    })
+    const ct = res.headers.get('content-type') || ''
+    if (!ct.includes('application/json')) return { ok: false, configured: false }
+    const data = await res.json().catch(() => ({}) as Record<string, unknown>)
+    if (data.success === true) return { ok: true, configured: true }
+    if (String(data.reason || '') === 'not_configured') return { ok: false, configured: false }
+    return { ok: false, configured: true, msg: 'The server could not send the email right now. Trying alternatives.' }
+  } catch {
+    return { ok: false, configured: false }
+  }
+}
+
 async function sendResetEmail(code: string): Promise<{ ok: boolean; msg?: string }> {
   const text =
     `Your PixelWire Solutions admin password reset code is: ${code}\n\n` +
     `This code expires in 15 minutes.\n` +
     `If you did not request a password reset, you can safely ignore this email.`
 
-  // 1) FormSubmit — zero setup
+  // 1) Server relay (own mailbox via the API backend)
+  const server = await tryServerRelay(text)
+  if (server.ok) return { ok: true }
+
+  // 2) FormSubmit — zero setup
   const primary = await tryFormSubmit(text)
   if (primary.ok) return primary
 
-  // 2) Web3Forms — needs a free access key saved once
+  // 3) Web3Forms — needs a free access key saved once
   const key = localStorage.getItem('pw_mail_key')
   if (key) {
     try {
@@ -417,21 +442,30 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
 
                 {showRelaySetup && (
                   <div className="text-xs text-slate-300 bg-slate-900/60 border border-slate-600/40 rounded-lg px-3 py-3 space-y-2">
-                    <p className="font-semibold text-slate-200">Email relay setup (one time):</p>
-                    <p>1. <b>FormSubmit</b>: request the code again — FormSubmit will email you a one-time activation link. Click it, then request the code once more.</p>
-                    <p>2. <b>Or Web3Forms</b>: create a free access key for {RECOVERY_EMAIL} at web3forms.com and paste it below:</p>
+                    <p className="font-semibold text-slate-200">Email delivery setup — pick one option:</p>
+                    <p><b>Option 1 (best)</b> — Server relay: have a Yahoo app password added for {RECOVERY_EMAIL} on the site backend; codes are then sent from your own mailbox automatically. Ask the site developer.</p>
+                    <p><b>Option 2 (do it yourself, ~2 min)</b> — Web3Forms: tap the button, enter {RECOVERY_EMAIL}, submit, then copy the access key they email you and paste it below:</p>
                     <div className="flex gap-2">
+                      <a
+                        href="https://web3forms.com/keys"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 rounded text-white text-xs font-medium transition whitespace-nowrap"
+                      >
+                        Get free key
+                      </a>
                       <input
                         type="text"
                         value={web3Key}
                         onChange={(e) => setWeb3Key(e.target.value)}
-                        placeholder="Web3Forms access key"
+                        placeholder="Paste Web3Forms access key"
                         className="flex-1 px-2 py-1.5 bg-slate-900 border border-slate-600/50 rounded text-white text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
                       />
                       <button type="button" onClick={saveRelayKey} className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 rounded text-white text-xs font-medium transition">
                         Save
                       </button>
                     </div>
+                    <p><b>Option 3</b> — FormSubmit: press "Send Code" again; the first time FormSubmit emails a one-time activation link — click Confirm, then request the code once more.</p>
                   </div>
                 )}
 
