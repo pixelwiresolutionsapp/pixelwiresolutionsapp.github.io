@@ -123,19 +123,15 @@ async function sendResetEmail(code: string): Promise<{ ok: boolean; msg?: string
   const server = await tryServerRelay(text)
   if (server.ok) return { ok: true }
 
-  // 2) FormSubmit — zero setup
-  const primary = await tryFormSubmit(text)
-  if (primary.ok) return primary
-
-  // 3) Web3Forms — needs a free access key saved once
-  const key = localStorage.getItem('pw_mail_key')
-  if (key) {
+  // 2) Web3Forms — if the owner saved a key, prefer it (fast and reliable)
+  const savedKey = localStorage.getItem('pw_mail_key')
+  if (savedKey) {
     try {
       const res = await fetchWithTimeout('https://api.web3forms.com/submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
-          access_key: key,
+          access_key: savedKey,
           subject: RESET_EMAIL,
           from_name: 'PixelWire Admin',
           message: text,
@@ -148,6 +144,10 @@ async function sendResetEmail(code: string): Promise<{ ok: boolean; msg?: string
       return { ok: false, msg: 'Could not reach the email service. Check your connection and try again.' }
     }
   }
+
+  // 3) FormSubmit — zero setup (first use sends a one-time activation email)
+  const primary = await tryFormSubmit(text)
+  if (primary.ok) return primary
 
   return { ok: false, msg: primary.msg || 'No working email relay. See setup below.' }
 }
