@@ -45,6 +45,53 @@ function randomSalt(): string {
 // Primary: FormSubmit (no setup required — first use sends a one-time
 //          activation email to the recovery address).
 // Backup:  Web3Forms access key stored locally (create free at web3forms.com).
+// Every request has a hard timeout so the UI can never spin forever.
+
+const FETCH_TIMEOUT_MS = 15000
+
+function fetchWithTimeout(url: string, opts: RequestInit): Promise<Response> {
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS)
+  return fetch(url, { ...opts, signal: ctrl.signal }).finally(() => clearTimeout(timer))
+}
+
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+async function tryFormSubmit(text: string): Promise<{ ok: boolean; msg?: string }> {
+  // Up to 2 attempts — FormSubmit sometimes fronts requests with a
+  // security check; a retry after a short pause usually gets through.
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const res = await fetchWithTimeout('https://formsubmit.co/ajax/pixelwiresolutions@yahoo.com', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          _subject: RESET_EMAIL,
+          _template: 'box',
+          _captcha: 'false',
+          message: text,
+        }),
+      })
+      const ct = res.headers.get('content-type') || ''
+      if (ct.includes('application/json')) {
+        const data = await res.json().catch(() => ({}) as Record<string, unknown>)
+        if (String(data.success) === 'true') {
+          return { ok: true, msg: String(data.message || '') }
+        }
+        return { ok: false, msg: String(data.message || 'FormSubmit could not send the email.') }
+      }
+      // Non-JSON response (security-check page) — retry once, then give up
+      if (attempt === 1) { await sleep(1500); continue }
+      return { ok: false, msg: 'The email relay is busy (security check). Please try again in a minute.' }
+    } catch {
+      // network error / timeout — retry once, then give up
+      if (attempt === 1) { await sleep(1500); continue }
+      return { ok: false, msg: 'Could not reach the email service (connection timed out). Check your internet and try again.' }
+    }
+  }
+  return { ok: false, msg: 'Email relay unavailable.' }
+}
+
 async function sendResetEmail(code: string): Promise<{ ok: boolean; msg?: string }> {
   const text =
     `Your PixelWire Solutions admin password reset code is: ${code}\n\n` +
@@ -52,34 +99,14 @@ async function sendResetEmail(code: string): Promise<{ ok: boolean; msg?: string
     `If you did not request a password reset, you can safely ignore this email.`
 
   // 1) FormSubmit — zero setup
-  try {
-    const res = await fetch('https://formsubmit.co/ajax/pixelwiresolutions@yahoo.com', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({
-        _subject: RESET_EMAIL,
-        _template: 'box',
-        _captcha: 'false',
-        message: text,
-      }),
-    })
-    const ct = res.headers.get('content-type') || ''
-    if (ct.includes('application/json')) {
-      const data = await res.json()
-      if (String(data.success) === 'true') {
-        return { ok: true, msg: data.message }
-      }
-      return { ok: false, msg: data.message || 'FormSubmit could not send the email.' }
-    }
-  } catch {
-    // network / CORS / Cloudflare challenge — try backup below
-  }
+  const primary = await tryFormSubmit(text)
+  if (primary.ok) return primary
 
   // 2) Web3Forms — needs a free access key saved once
   const key = localStorage.getItem('pw_mail_key')
   if (key) {
     try {
-      const res = await fetch('https://api.web3forms.com/submit', {
+      const res = await fetchWithTimeout('https://api.web3forms.com/submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
@@ -89,15 +116,15 @@ async function sendResetEmail(code: string): Promise<{ ok: boolean; msg?: string
           message: text,
         }),
       })
-      const data = await res.json()
+      const data = await res.json().catch(() => ({}) as Record<string, unknown>)
       if (data.success) return { ok: true }
-      return { ok: false, msg: data.message || 'Web3Forms could not send the email.' }
+      return { ok: false, msg: String(data.message || 'Web3Forms could not send the email.') }
     } catch {
       return { ok: false, msg: 'Could not reach the email service. Check your connection and try again.' }
     }
   }
 
-  return { ok: false, msg: 'No working email relay. See setup below.' }
+  return { ok: false, msg: primary.msg || 'No working email relay. See setup below.' }
 }
 
 interface AdminLoginProps {
