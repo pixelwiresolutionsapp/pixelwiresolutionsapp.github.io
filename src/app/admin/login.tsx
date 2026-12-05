@@ -181,7 +181,7 @@ async function sendResetEmail(code: string, onStatus?: (s: string) => void): Pro
 
   return {
     ok: false,
-    msg: primary.msg || 'No working email relay. Complete the email delivery setup below (Option 1 takes about a minute), then press "Send Code" again.',
+    msg: primary.msg || 'No working email relay. Follow the 3-step email setup below (about a minute), then press "Send Code" again.',
   }
 }
 
@@ -384,7 +384,7 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
     const ok = await relayConfigured()
     if (!ok) {
       setShowRelaySetup(true)
-      setInfo('Email delivery is not set up yet — complete Option 1 below (about 1 minute), then press "Send Code".')
+      setInfo('Email delivery is not set up yet — follow the 3 steps below (about 1 minute), then press "Send Code".')
     }
   }
 
@@ -536,8 +536,11 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
 
                 {showRelaySetup && (
                   <div className="text-xs text-slate-300 bg-slate-900/60 border border-slate-600/40 rounded-lg px-3 py-3 space-y-2">
-                    <p className="font-semibold text-slate-200">Email delivery setup — one-time:</p>
-                    <p><b>Option 1 (recommended, ~1 min)</b> — Web3Forms: tap the button, enter {RECOVERY_EMAIL}, submit, then copy the access key they email you and paste it below. "Save &amp; test" sends a one-time check email so you know delivery works:</p>
+                    <p className="font-semibold text-slate-200">Email delivery setup — one-time, ~1 minute:</p>
+                    <p className="text-slate-400">Follow the 3 steps below. This proves you own the recovery inbox — that is what stops strangers from resetting your password, so no site can skip it.</p>
+                    <p><b>Step 1:</b> tap <b>Get free key</b> below → a Web3Forms page opens → enter <b>{RECOVERY_EMAIL}</b> → click <b>Submit</b>.</p>
+                    <p><b>Step 2:</b> open your Yahoo inbox — an email from <b>Web3Forms</b> contains the <b>access key</b> (a long code). Copy it.</p>
+                    <p><b>Step 3:</b> paste the key below → press <b>Save &amp; test</b>. A check email arrives in the Yahoo inbox — once you see it, press <b>Send Code</b> and the reset code will arrive the same way.</p>
                     <div className="flex gap-2">
                       <a
                         href="https://web3forms.com/keys"
