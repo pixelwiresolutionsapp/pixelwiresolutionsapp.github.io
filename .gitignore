@@ -54,3 +54,4 @@ server.log
 /skills/
 # ZCode Sites deploy stage (local only)
 .zcode-site/
+tool-results/
