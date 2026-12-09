@@ -1,19 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { cors, getAllowedOrigin } from '@/lib/cors'
+import { verifySessionToken } from '@/lib/admin-session'
 
-// Verify admin session token
+// Verify admin session token (signed, HMAC-SHA256)
 export async function GET(req: NextRequest) {
   const origin = getAllowedOrigin(req)
   const token = req.cookies.get('admin_token')?.value
 
-  if (token) {
-    try {
-      const decoded = Buffer.from(token, 'base64').toString()
-      if (decoded.endsWith('-admin')) {
-        const response = NextResponse.json({ authenticated: true })
-        return cors(response, origin)
-      }
-    } catch {}
+  if (verifySessionToken(token)) {
+    const response = NextResponse.json({ authenticated: true })
+    return cors(response, origin)
   }
 
   const response = NextResponse.json({ authenticated: false }, { status: 401 })

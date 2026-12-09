@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { cors, getAllowedOrigin } from '@/lib/cors'
+import { createSessionToken } from '@/lib/admin-session'
 
-// Admin login endpoint — verifies password and returns a session token.
-// The password comes ONLY from the environment — no fallback, ever.
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || ''
+// Admin login endpoint — verifies password and issues a signed session cookie.
+// Both ADMIN_PASSWORD and SESSION_SECRET come ONLY from the environment.
 
 export async function POST(req: NextRequest) {
   const origin = getAllowedOrigin(req)
@@ -16,6 +16,7 @@ export async function POST(req: NextRequest) {
       return cors(response, origin)
     }
 
+    const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD
     if (!ADMIN_PASSWORD) {
       const response = NextResponse.json(
         { error: 'Server not configured: ADMIN_PASSWORD env var is missing' },
@@ -25,10 +26,16 @@ export async function POST(req: NextRequest) {
     }
 
     if (password === ADMIN_PASSWORD) {
-      // Generate a simple session token (timestamp + random component, base64 encoded)
-      const token = Buffer.from(
-        `${Date.now()}-${Math.random().toString(36).slice(2)}-admin`
-      ).toString('base64')
+      let token: string
+      try {
+        token = createSessionToken()
+      } catch {
+        const response = NextResponse.json(
+          { error: 'Server not configured: SESSION_SECRET env var is missing' },
+          { status: 500 }
+        )
+        return cors(response, origin)
+      }
 
       // Determine if this is a cross-origin request (from GitHub Pages)
       // Cross-origin requires SameSite=None; Secure
