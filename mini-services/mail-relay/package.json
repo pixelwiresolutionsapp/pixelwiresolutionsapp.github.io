@@ -1,0 +1,10 @@
+{
+  "name": "pw-mail-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@neondatabase/serverless": "^1.1.0",
+    "nodemailer": "^7.0.13"
+  }
+}

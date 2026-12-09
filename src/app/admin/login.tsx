@@ -99,34 +99,56 @@ async function tryFormSubmit(text: string, onStatus?: (s: string) => void): Prom
   return { ok: false, msg: 'Email relay unavailable.' }
 }
 
-// Quick probe of the server-side relay. Cached for the page session so
-// repeated "Send Code" clicks do not repeat the round-trip. On the current
-// production backend this route is not deployed yet (404) → unconfigured.
-let relayStatusCache: 'unknown' | 'configured' | 'unconfigured' = 'unknown'
+// Dedicated server-side relay (reads credentials from the admin_settings
+// table on Neon — SMTP or Web3Forms) so the reset email also works when the
+// visitor's network blocks the browser-side email services.
+const RELAY_URL = 'https://pixelwire-reset-relay-vgfj.zai-ai.site'
 
-async function relayConfigured(): Promise<boolean> {
-  if (relayStatusCache === 'configured') return true
+// Which server-side relay is usable. Only POSITIVE results are cached so a
+// freshly configured relay is picked up without a page reload.
+let relayStatusCache: 'unknown' | 'vercel' | 'relay' = 'unknown'
+
+async function detectRelay(): Promise<'vercel' | 'relay' | null> {
+  if (relayStatusCache !== 'unknown') return relayStatusCache
+  // 1) proper backend route (used when the Vercel backend gets redeployed)
   try {
     const res = await fetchWithTimeout(getApiUrl('/api/admin/forgot-password'), {})
     const ct = res.headers.get('content-type') || ''
     if (ct.includes('application/json')) {
       const data = await res.json().catch(() => ({}) as Record<string, unknown>)
-      relayStatusCache = data.configured === true ? 'configured' : 'unconfigured'
-      return relayStatusCache === 'configured'
+      if (data.configured === true) {
+        relayStatusCache = 'vercel'
+        return 'vercel'
+      }
     }
   } catch {}
-  relayStatusCache = 'unconfigured'
-  return false
+  // 2) dedicated mail relay
+  try {
+    const res = await fetchWithTimeout(`${RELAY_URL}/status`, {})
+    const ct = res.headers.get('content-type') || ''
+    if (ct.includes('application/json')) {
+      const data = await res.json().catch(() => ({}) as Record<string, unknown>)
+      if (data.configured === true) {
+        relayStatusCache = 'relay'
+        return 'relay'
+      }
+    }
+  } catch {}
+  return null
 }
 
-// 1) Server relay — sends from the site's own mailbox via the Vercel API
+async function relayConfigured(): Promise<boolean> {
+  return (await detectRelay()) !== null
+}
+
+// 1) Server-side relay — sends from the site's own mailbox / relay account
 async function tryServerRelay(text: string, onStatus?: (s: string) => void): Promise<{ ok: boolean; configured: boolean; msg?: string }> {
-  // Skip the POST entirely when the probe already knows the relay is not
-  // deployed / not configured.
-  if (!(await relayConfigured())) return { ok: false, configured: false }
-  onStatus?.('Contacting the site email relay…')
+  const which = await detectRelay()
+  if (!which) return { ok: false, configured: false }
+  onStatus?.('Sending via the site email relay…')
+  const url = which === 'vercel' ? getApiUrl('/api/admin/forgot-password') : `${RELAY_URL}/send`
   try {
-    const res = await fetchWithTimeout(getApiUrl('/api/admin/forgot-password'), {
+    const res = await fetchWithTimeout(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ subject: RESET_EMAIL, message: text }),
@@ -358,7 +380,6 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
       const data = await res.json().catch(() => ({}) as Record<string, unknown>)
       if (data.success) {
         localStorage.setItem('pw_mail_key', key)
-        relayStatusCache = 'unconfigured' // key path no longer needs the probe
         setShowRelaySetup(false)
         setInfo(
           'Web3Forms key saved and verified — a test email was just sent to ' + RECOVERY_EMAIL +
@@ -568,7 +589,7 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
                       </button>
                     </div>
                     <p><b>Option 2</b> — FormSubmit: press "Send Code" again. The first time, FormSubmit emails a one-time <b>"Activate Form"</b> link to {RECOVERY_EMAIL} — open that email, click Confirm, then request the code once more. (If attempts keep timing out, this network cannot reach formsubmit.co — use Option 1.)</p>
-                    <p><b>Option 3 (advanced)</b> — Server relay from your own Yahoo mailbox via the site backend. Requires the backend to be redeployed with SMTP settings and a Yahoo app password; currently unavailable. Ask the site developer.</p>
+                    <p><b>Option 3</b> — Server relay from your own Yahoo mailbox via the site backend. Being set up server-side by the site developer; once it is live, codes send automatically from your own mailbox and this panel will not appear.</p>
                   </div>
                 )}
 
