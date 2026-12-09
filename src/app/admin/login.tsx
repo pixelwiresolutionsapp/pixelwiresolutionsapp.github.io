@@ -559,12 +559,12 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
                   <div className="text-xs text-slate-300 bg-slate-900/60 border border-slate-600/40 rounded-lg px-3 py-3 space-y-2">
                     <p className="font-semibold text-slate-200">Email delivery setup — one-time, ~1 minute:</p>
                     <p className="text-slate-400">Follow the 3 steps below. This proves you own the recovery inbox — that is what stops strangers from resetting your password, so no site can skip it.</p>
-                    <p><b>Step 1:</b> tap <b>Get free key</b> below → a Web3Forms page opens → enter <b>{RECOVERY_EMAIL}</b> → click <b>Submit</b>.</p>
-                    <p><b>Step 2:</b> open your Yahoo inbox — an email from <b>Web3Forms</b> contains the <b>access key</b> (a long code). Copy it.</p>
+                    <p><b>Step 1:</b> tap <b>Get free key</b> below → the Web3Forms signup page opens → enter <b>{RECOVERY_EMAIL}</b> → submit the form.</p>
+                    <p><b>Step 2:</b> open your Yahoo inbox — an email from <b>Web3Forms</b> contains the <b>access key</b> (a long code). Copy it. Not there after 2 minutes? Check <b>Spam</b>.</p>
                     <p><b>Step 3:</b> paste the key below → press <b>Save &amp; test</b>. A check email arrives in the Yahoo inbox — once you see it, press <b>Send Code</b> and the reset code will arrive the same way.</p>
                     <div className="flex gap-2">
                       <a
-                        href="https://web3forms.com/keys"
+                        href="https://app.web3forms.com/onboarding/create"
                         target="_blank"
                         rel="noopener noreferrer"
                         className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 rounded text-white text-xs font-medium transition whitespace-nowrap"
