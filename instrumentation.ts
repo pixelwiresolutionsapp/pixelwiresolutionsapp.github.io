@@ -1,15 +1,21 @@
 // ─── Next.js Instrumentation Hook ───
-// Runs before any other code. Sets Neon DB URL as env fallback for Vercel.
+// Runs before any other code. Verifies that required secrets are provided
+// through the environment — never hardcode credentials in this repository.
+//
+// Required environment variables (Vercel → Settings → Environment Variables):
+//   DATABASE_URL      Neon PostgreSQL connection string
+//   DIRECT_URL        Same connection string (used by Prisma migrations)
+//   ADMIN_PASSWORD    Admin panel password
+//   SESSION_SECRET    Random string used to sign admin session tokens
 
 export async function register() {
-  if (!process.env.DATABASE_URL) {
-    process.env.DATABASE_URL = 'REDACTED-SET-DATABASE_URL-ENV-VAR'
-  }
-  if (!process.env.DIRECT_URL) {
-    process.env.DIRECT_URL = 'REDACTED-SET-DATABASE_URL-ENV-VAR'
-  }
-  // Admin password fallback (override via ADMIN_PASSWORD env var for production)
-  if (!process.env.ADMIN_PASSWORD) {
-    process.env.ADMIN_PASSWORD = 'REDACTED-SET-ADMIN_PASSWORD-ENV-VAR'
+  const missing = ['DATABASE_URL', 'ADMIN_PASSWORD', 'SESSION_SECRET'].filter(
+    (k) => !process.env[k]
+  )
+  if (missing.length > 0) {
+    console.warn(
+      `[instrumentation] Missing environment variables: ${missing.join(', ')}. ` +
+        'Set them in Vercel → Settings → Environment Variables (or a local .env file).'
+    )
   }
 }

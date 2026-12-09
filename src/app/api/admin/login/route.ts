@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { cors, getAllowedOrigin } from '@/lib/cors'
 
-// Admin login endpoint — verifies password and returns a session token
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'REDACTED-SET-ADMIN_PASSWORD-ENV-VAR'
+// Admin login endpoint — verifies password and returns a session token.
+// The password comes ONLY from the environment — no fallback, ever.
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || ''
 
 export async function POST(req: NextRequest) {
   const origin = getAllowedOrigin(req)
@@ -12,6 +13,14 @@ export async function POST(req: NextRequest) {
 
     if (!password) {
       const response = NextResponse.json({ error: 'Password is required' }, { status: 400 })
+      return cors(response, origin)
+    }
+
+    if (!ADMIN_PASSWORD) {
+      const response = NextResponse.json(
+        { error: 'Server not configured: ADMIN_PASSWORD env var is missing' },
+        { status: 500 }
+      )
       return cors(response, origin)
     }
 
