@@ -385,7 +385,7 @@ export default function AdminDashboard() {
             <p className="text-xs opacity-60">Product &amp; Inventory Management</p>
           </div>
           <div className="flex items-center gap-3">
-            <a href="/" className="text-sm bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg transition">
+            <a href="/" target="_blank" rel="noopener noreferrer" className="text-sm bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg transition">
               View Storefront
             </a>
             <button
