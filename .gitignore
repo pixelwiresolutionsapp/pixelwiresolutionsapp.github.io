@@ -49,3 +49,13 @@ test
 tool-results/
 yarn-debug.log*
 yarn-error.log*
+
+# inventory app & local databases — separate project, never in the public store repo
+inventory-app/
+db/
+.zcode-site.json
+
+# chat/session artifacts — never publish
+live-backup/
+download/
+upload/
