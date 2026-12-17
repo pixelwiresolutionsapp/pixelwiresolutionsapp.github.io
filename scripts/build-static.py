@@ -290,6 +290,30 @@ def main():
 
   // Render immediately — data is already embedded
   render();
+
+  // ─── Live catalog refresh ───
+  // The embedded products are a build-time snapshot. This fetch pulls the
+  // latest catalog from the store API, so anything saved in the admin
+  // (new products, price changes, renames) shows up here without a rebuild.
+  (function () {
+    var API = "https://temporary-snappy-beryl-va7pr0z.vercel.app/api";
+    fetch(API + "/products?limit=300", { headers: { Accept: "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !Array.isArray(d.products) || d.products.length === 0) return;
+        var fresh = d.products.filter(function (p) { return p.isActive !== false; });
+        if (fresh.length === 0) return;
+        products = fresh;
+        fetch(API + "/categories", { headers: { Accept: "application/json" } })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (cats) {
+            if (Array.isArray(cats) && cats.length) categories = cats;
+            render();
+          })
+          .catch(function () { render(); });
+      })
+      .catch(function () { /* offline — keep the embedded snapshot */ });
+  })();
 '''
 
     html = '''<!DOCTYPE html>

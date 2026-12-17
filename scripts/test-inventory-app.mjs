@@ -91,6 +91,42 @@ const oversell = await call('/api/sales', {
 })
 assert(oversell.status === 409, `oversell blocked (${(oversell.json?.error || '').slice(0, 40)}...)`)
 
+// 4c. EDIT a sale — quantities/prices change and stock follows automatically
+const secondItem = items.json.items[1]
+await call(`/api/items/${secondItem.id}`, { method: 'PATCH', body: JSON.stringify({ mode: 'set', quantity: 6, note: 'e2e count' }) })
+const editSale = await call('/api/sales', {
+  method: 'POST',
+  body: JSON.stringify({ customerId: cust.json.customer.id, lines: [{ itemId: target.id, qty: 2 }] }),
+})
+assert(editSale.status === 200, `editable sale #${editSale.json?.sale?.number} created`)
+const edited = await call(`/api/sales/${editSale.json.sale.id}`, {
+  method: 'PATCH',
+  body: JSON.stringify({
+    lines: [
+      { itemId: target.id, qty: 1, unitPrice: 99.5 }, // 2 → 1: one unit back on the shelf
+      { itemId: secondItem.id, qty: 3 }, // new line: 3 off the shelf
+    ],
+  }),
+})
+assert(edited.status === 200 && edited.json.sale.lines.length === 2, `sale edited — now ${edited.json?.sale?.lines?.length} lines`)
+assert(edited.json.sale.total === 99.5 * 1 + secondItem.price * 3, `total recalculated ($${edited.json?.sale?.total?.toFixed?.(2)})`)
+const afterEdit = await call('/api/items')
+const tStock = afterEdit.json.items.find((i) => i.id === target.id).stock
+const s2Stock = afterEdit.json.items.find((i) => i.id === secondItem.id).stock
+// target was at 6 before the edit-sale (10 - 2 - 1 - 1), edit-sale took 2 more,
+// the edit gave 1 back: 6 - 2 + 1 = 5
+assert(tStock === 5, `edited qty returned stock (target → ${tStock})`)
+assert(s2Stock === 6 - 3, `new line took stock (item 2 → ${s2Stock})`)
+
+// 4d. DELETE a sale — everything goes back on the shelf, sale leaves history
+const delSale = await call(`/api/sales/${editSale.json.sale.id}`, { method: 'DELETE' })
+assert(delSale.status === 200 && delSale.json.ok, `sale #${editSale.json?.sale?.number} deleted`)
+const afterDelete = await call('/api/items')
+assert(afterDelete.json.items.find((i) => i.id === target.id).stock === 6, `delete restored stock (target → ${afterDelete.json.items.find((i) => i.id === target.id).stock})`)
+assert(afterDelete.json.items.find((i) => i.id === secondItem.id).stock === 6, `delete restored new-line stock (item 2 → ${afterDelete.json.items.find((i) => i.id === secondItem.id).stock})`)
+const goneCheck = await call('/api/sales')
+assert(!goneCheck.json.sales.some((x) => x.id === editSale.json.sale.id), 'deleted sale gone from history')
+
 // 5. Web Connector SOAP session
 function soap(method, args) {
   const inner = Object.entries(args)
@@ -256,5 +292,42 @@ const existing = custAfter2.json.customers.find((c) => c.name === 'Existing QB C
 assert(existing.qbStatus === 'SYNCED' && existing.qbListId === '80000099-EXISTING', `existing customer LINKED with QB ListID (${existing.qbListId})`)
 
 await qb('closeConnection', { ticket: ticket2 })
+
+// ─── Round 3 housekeeping: guards, customer delete, store catalog import ───
+
+// a sale already pushed to QuickBooks cannot be edited (would double-count)
+const editSynced = await call(`/api/sales/${s1sale.id}`, {
+  method: 'PATCH',
+  body: JSON.stringify({ lines: [{ itemId: target.id, qty: 1 }] }),
+})
+assert(editSynced.status === 409, `editing a SYNCED sale is blocked (${(editSynced.json?.error || '').slice(0, 50)}...)`)
+// …but it can still be deleted locally (with stock restored)
+const delSynced = await call(`/api/sales/${s1sale.id}`, { method: 'DELETE' })
+assert(delSynced.status === 200 && delSynced.json.wasSynced === true, 'SYNCED sale deletable — flagged wasSynced so the QB copy can be fixed')
+assert((await call('/api/items')).json.items.find((i) => i.id === target.id).stock === 8, 'SYNCED sale delete restored its 2 units (6 → 8)')
+
+// deleting a customer keeps the sales, re-labelled as Walk-in
+const delMe = await call('/api/customers', {
+  method: 'POST',
+  body: JSON.stringify({ name: 'Delete Me Customer', phone: '876-555-0300' }),
+})
+assert(delMe.status === 200, 'customer to delete created')
+const delMeSale = await call('/api/sales', {
+  method: 'POST',
+  body: JSON.stringify({ customerId: delMe.json.customer.id, lines: [{ itemId: secondItem.id, qty: 1 }] }),
+})
+assert(delMeSale.status === 200, `sale #${delMeSale.json?.sale?.number} recorded for the doomed customer`)
+const delCust = await call(`/api/customers/${delMe.json.customer.id}`, { method: 'DELETE' })
+assert(delCust.status === 200 && delCust.json.detachedSales === 1, `customer deleted, ${delCust.json?.detachedSales} sale detached`)
+const afterCustDel = await call('/api/sales')
+assert(
+  afterCustDel.json.sales.some((x) => x.number === delMeSale.json.sale.number && x.customer === null),
+  'detached sale stays in history as Walk-in'
+)
+assert(!(await call('/api/customers')).json.customers.some((c) => c.id === delMe.json.customer.id), 'customer really gone from the list')
+
+// store catalog import still flows in (names/prices refresh from the Vercel API)
+const imp = await call('/api/items/import-store', { method: 'POST' })
+assert(imp.status === 200 && imp.json.total === 46, `store import refreshed the catalog (${imp.json?.updated} updated, ${imp.json?.created} created of ${imp.json?.total})`)
 
 console.log('\nDone.')

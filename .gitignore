@@ -1,2 +1,11 @@
 skills/
 node_modules/
+inventory-app/
+db/
+live-backup/
+.zcode-site/
+.zscripts/
+tool-results/
+upload/
+*.db
+*.tsbuildinfo
