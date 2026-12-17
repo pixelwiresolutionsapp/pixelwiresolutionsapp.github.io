@@ -79,3 +79,31 @@ Stage Summary:
 - Static site can fetch live data from Vercel API when API_BASE_URL is set
 - Deployment guide covers: Neon project creation, schema push, seed, Vercel CLI/dashboard deploy
 - Build passes, all code pushed to main branch
+
+---
+Task ID: 4
+Agent: Main Agent
+Task: Inventory app — inline customer details (name/number/address/ship-to), PixelWire Solutions branding, Bluetooth receipt printing
+
+Work Log:
+- Sandbox recycle had wiped the untracked inventory-app/, db/, live-backup/ — recovered everything from the /tmp/my-project snapshot and added scripts/snapshot-inv.sh to mirror code+DB to /tmp after every edit batch
+- Prisma: Customer.shipTo added (nullable), prisma db push applied to db/custom.db (46 items, 2 users intact)
+- POST /api/sales now accepts customer {name, phone, email, address, city, country, shipTo} inline with the sale: case-insensitive name match reuses the existing customer, otherwise creates one queued for QuickBooks; resolution runs after stock validation so rejected sales leave no orphan customers
+- POST /api/customers and PATCH /api/customers/[id] accept shipTo
+- QuickBooks sync: customerAddXml emits <ShipAddress> when a ship-to is on file (BillAddress unchanged)
+- New Sale screen: customer dropdown now offers "+ Add customer details…" with an inline form (Name, Phone, Email, Address, City/Parish, Ship to); saved customers show their details card; success screen shows customer name
+- Sales history: per-sale Print button + customer tel/address/ship-to display
+- Customers screen: Ship-to field in create/edit dialog and list
+- Bluetooth printing: src/lib/receipt.ts (ESC/POS builder + Web Bluetooth transport with 180-byte writes and 20-byte fallback, known service/char profiles 18f0/2af1, ff00/ff02, e7810a71/bef8d6c9); PrintReceipt modal with 58/80 mm paper width; "Print page" fallback renders the logo receipt for system printing
+- Branding: attached logo installed at public/pixelwire-logo.png; app header and login show PixelWire Solutions + logo; receipts carry the logo/shop name/tagline
+- PWA service worker: registration now prod-only; dev unregisters stale workers (unhashed dev chunks were being served cache-first, causing stale UI)
+- E2E (scripts/test-customer-details.mjs on a throwaway DB): 28/28 PASS — inline details, ship-to, no duplicates, no orphans, walk-in intact, QB ShipAddress XML, sync-to-ListID
+- scripts/test-inventory-app.mjs (committed suite) extended with the inline-customer flow; invoice counter updated to 3
+- Visual checks via agent-browser: login, new-sale form, success screen, print modal, logo receipt page
+
+Stage Summary:
+- New Sale no longer limited to Walk-in: type customer name/number/address/ship-to straight into the sale
+- Customer + ship-to flow into QuickBooks Desktop via the Web Connector
+- Receipts print over Bluetooth (ESC/POS thermal) or via the system print dialog with the logo
+- Preview server runs on :3000 from inventory-app/ against db/custom.db (DATABASE_URL passed in env)
+- GitHub push token expired — store repo commits (incl. test update) are local-only until a fresh token is provided

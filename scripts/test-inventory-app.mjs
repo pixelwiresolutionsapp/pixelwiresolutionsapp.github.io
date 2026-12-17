@@ -65,6 +65,25 @@ assert(sale.status === 200 && sale.json.sale.number === 1, `sale #1 recorded (to
 const afterSale = await call('/api/items')
 assert(afterSale.json.items.find((i) => i.id === target.id).stock === 8, 'stock auto-decremented 10 → 8')
 
+// 4b. Sale with INLINE customer details — details typed straight into the sale
+// must create-or-reuse a customer and carry the ship-to address.
+const inlineSale = await call('/api/sales', {
+  method: 'POST',
+  body: JSON.stringify({
+    customer: { name: 'Inline Buyer', phone: '876-555-0177', address: '7 King St', city: 'Kingston', shipTo: 'Dock 2, Newport West' },
+    lines: [{ itemId: target.id, qty: 1 }],
+  }),
+})
+assert(inlineSale.status === 200 && inlineSale.json.customerLinked?.id, 'inline-customer sale recorded and linked')
+const inlineCust = (await call('/api/customers')).json.customers.find((c) => c.id === inlineSale.json.customerLinked.id)
+assert(inlineCust?.shipTo === 'Dock 2, Newport West', `inline customer ship-to saved (${inlineCust?.shipTo})`)
+assert(inlineCust?.phone === '876-555-0177', 'inline customer phone saved')
+const inlineRepeat = await call('/api/sales', {
+  method: 'POST',
+  body: JSON.stringify({ customer: { name: 'inline buyer' }, lines: [{ itemId: target.id, qty: 1 }] }),
+})
+assert(inlineRepeat.json.customerLinked?.reused === true, 'same-name inline customer reused, not duplicated')
+
 // oversell blocked
 const oversell = await call('/api/sales', {
   method: 'POST',
@@ -193,7 +212,7 @@ assert(r1.firstCustomerRequest === 'query', 'customer goes to a name CHECK first
 assert(r1.firstItemRequest === 'query', 'items go to a name CHECK first (ItemQuery before ItemAdd)')
 assert(r1.customerQueries >= 1 && r1.customerAdds >= 1, `customer queried (${r1.customerQueries}) then created (${r1.customerAdds}) — not duplicated`)
 assert(r1.itemQueries === 46 && r1.itemAdds === 46, `all 46 items queried then created (${r1.itemQueries} queries, ${r1.itemAdds} adds)`)
-assert(r1.invoices === 1, 'sale #1 invoiced (InvoiceAdd)')
+assert(r1.invoices === 3, 'all 3 sales invoiced (sale #1 + 2 inline-customer sales)')
 assert(out1.drained, `round-1 queue drained — connector gets empty request (${out1.cycles} cycles)`)
 const custAfter = await call('/api/customers')
 assert(custAfter.json.customers.find((c) => c.name === 'Test Customer').qbStatus === 'SYNCED', 'customer marked SYNCED after create')
