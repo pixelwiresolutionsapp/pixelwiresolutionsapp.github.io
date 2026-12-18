@@ -109,7 +109,7 @@ export default function AdminDashboard() {
   const handleLogout = async () => {
     localStorage.removeItem('admin_auth')
     localStorage.removeItem('admin_ts')
-    await apiFetch(getApiUrl('/api/admin/logout'), { method: 'POST', credentials: 'include' }).catch(() => {})
+    await apiFetch(getApiUrl('/api/admin/logout'), { method: 'POST' }).catch(() => {})
     setAuthenticated(false)
     toast.success('Logged out')
   }
@@ -118,7 +118,7 @@ export default function AdminDashboard() {
   const deleteProduct = async (id: string) => {
     if (!confirm('Delete this product? This cannot be undone.')) return
     try {
-      await apiFetch(`${API}/products/${id}`, { method: 'DELETE', credentials: 'include' })
+      await apiFetch(`${API}/products/${id}`, { method: 'DELETE' })
       toast.success('Product deleted')
       loadData()
     } catch {
@@ -130,8 +130,7 @@ export default function AdminDashboard() {
     try {
       await apiFetch(`${API}/products/${product.id}`, {
         method: 'PUT',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...product, isActive: !product.isActive, brandId: product.brand.id, categoryId: product.category.id }),
       })
       toast.success(product.isActive ? 'Product hidden' : 'Product visible')
@@ -145,8 +144,7 @@ export default function AdminDashboard() {
     try {
       await apiFetch(`${API}/products/${product.id}`, {
         method: 'PUT',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...product, featured: !product.featured, brandId: product.brand.id, categoryId: product.category.id }),
       })
       toast.success(product.featured ? 'Unfeatured' : 'Featured!')
@@ -200,8 +198,7 @@ export default function AdminDashboard() {
       pendingFiles.forEach(f => formData.append('files', f))
       const res = await apiFetch(getApiUrl('/api/upload'), {
         method: 'POST',
-        credentials: 'include',
-        body: formData,
+                body: formData,
       })
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
@@ -237,8 +234,7 @@ export default function AdminDashboard() {
 
       const res = await apiFetch(`${API}/products`, {
         method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...form, images: allImages, price: Number(form.price), sortOrder: Number(form.sortOrder) }),
       })
       if (!res.ok) throw new Error()
@@ -263,8 +259,7 @@ export default function AdminDashboard() {
 
       await apiFetch(`${API}/products/${editingProduct.id}`, {
         method: 'PUT',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: form.name, model: form.model, price: Number(form.price),
           description: form.description, size: form.size, color: form.color,
@@ -302,8 +297,7 @@ export default function AdminDashboard() {
       const slug = catForm.slug || catForm.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
       const res = await apiFetch(`${API}/categories`, {
         method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...catForm, slug }),
       })
       if (!res.ok) throw new Error()
@@ -323,8 +317,7 @@ export default function AdminDashboard() {
       const slug = brandForm.slug || brandForm.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
       const res = await apiFetch(`${API}/brands`, {
         method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...brandForm, slug }),
       })
       if (!res.ok) throw new Error()
@@ -340,7 +333,7 @@ export default function AdminDashboard() {
   const deleteCategory = async (id: string) => {
     if (!confirm('Delete this category? All products in it will also be deleted!')) return
     try {
-      await apiFetch(`${API}/categories/${id}`, { method: 'DELETE', credentials: 'include' })
+      await apiFetch(`${API}/categories/${id}`, { method: 'DELETE' })
       toast.success('Category deleted')
       loadData()
     } catch { toast.error('Delete failed') }
@@ -350,7 +343,7 @@ export default function AdminDashboard() {
   const deleteBrand = async (id: string) => {
     if (!confirm('Delete this brand? All products under it will also be deleted!')) return
     try {
-      await apiFetch(`${API}/brands/${id}`, { method: 'DELETE', credentials: 'include' })
+      await apiFetch(`${API}/brands/${id}`, { method: 'DELETE' })
       toast.success('Brand deleted')
       loadData()
     } catch { toast.error('Delete failed') }
