@@ -1,0 +1,23 @@
+# Keep the Vercel deployment upload lean: only the Next.js app itself is
+# needed (src/, prisma/, public/, configs). Everything below is local-only
+# or belongs to the GitHub Pages output, not the Vercel build.
+docs/
+download/
+inventory-app/
+scripts/
+tests/
+db/
+examples/
+mini-services/
+upload/
+agent-ctx/
+
+# local artifacts at the repo root
+/logo.jpg
+/mouse-*.jpg
+/*.log
+/index.html
+
+# deps are installed remotely
+node_modules/
+.next/
