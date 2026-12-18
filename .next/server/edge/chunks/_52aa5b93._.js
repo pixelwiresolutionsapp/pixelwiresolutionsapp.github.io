@@ -1,0 +1,3 @@
+(globalThis.TURBOPACK||(globalThis.TURBOPACK=[])).push(["chunks/_52aa5b93._.js",10977,e=>{"use strict";async function n(){let e=["DATABASE_URL","ADMIN_PASSWORD","SESSION_SECRET"].filter(e=>!process.env[e]);e.length>0&&console.warn(`[instrumentation] Missing environment variables: ${e.join(", ")}. Set them in Vercel → Settings → Environment Variables (or a local .env file).`)}e.s(["register",()=>n])},59858,(e,n,t)=>{self._ENTRIES||={};let i=Promise.resolve().then(()=>e.i(10977));i.catch(()=>{}),self._ENTRIES.middleware_instrumentation=new Proxy(i,{get(e,n){if("then"===n)return(n,t)=>e.then(n,t);let t=(...t)=>e.then(e=>(0,e[n])(...t));return t.then=(t,i)=>e.then(e=>e[n]).then(t,i),t}})}]);
+
+//# sourceMappingURL=_52aa5b93._.js.map
