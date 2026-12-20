@@ -9,3 +9,4 @@ tool-results/
 upload/
 *.db
 *.tsbuildinfo
+.env
