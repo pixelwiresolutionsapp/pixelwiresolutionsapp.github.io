@@ -113,27 +113,6 @@
     h += '<input type="text" placeholder="Search products..." id="searchInput" class="w-full px-4 py-2 rounded-lg bg-white/10 text-white placeholder-white/50 border border-white/20 focus:border-green-400 focus:outline-none transition" />';
     h += '</div></header>';
 
-    // Promotions: flyers, banners and ads managed in the admin app
-    if (promotions.length) {
-      const nowMs = Date.now();
-      h += '<section class="max-w-7xl mx-auto px-4 pt-4"><div class="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">';
-      promotions.forEach(function (pr) {
-        const soon = pr.startsAt && new Date(pr.startsAt).getTime() > nowMs;
-        const link = pr.linkUrl ? esc(pr.linkUrl) : '';
-        h += '<div class="relative bg-white rounded-xl shadow overflow-hidden">';
-        if (soon) h += '<span class="absolute top-2 left-2 z-10 bg-amber-500 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">Coming soon</span>';
-        if (pr.imageUrl) {
-          const im = '<img src="' + esc(absUrl(pr.imageUrl)) + '" alt="' + esc(pr.title) + '" class="w-full max-h-72 object-cover" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'" />';
-          h += link ? '<a href="' + link + '" target="_blank" rel="noopener">' + im + '</a>' : im;
-        }
-        h += '<div class="p-4"><h3 class="font-bold text-gray-900">' + esc(pr.title) + '</h3>';
-        if (pr.description) h += '<p class="text-sm text-gray-600 mt-1">' + esc(pr.description) + '</p>';
-        if (link) h += '<a href="' + link + '" target="_blank" rel="noopener" class="inline-block mt-3 bg-green-600 hover:bg-green-700 text-white text-xs font-bold px-4 py-2 rounded-lg transition">' + esc(pr.buttonLabel || 'Learn more') + '</a>';
-        h += '</div></div>';
-      });
-      h += '</div></section>';
-    }
-
     // Filter bar
     h += '<div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap gap-2 items-center">';
     h += '<button onclick="activeCategory=\'all\';render()" class="px-3 py-1.5 rounded-full text-sm font-semibold transition ' + (activeCategory === 'all' ? 'bg-[#1a1a2e] text-white' : 'bg-white text-gray-700 hover:bg-gray-100') + '">All (' + products.length + ')</button>';
@@ -150,6 +129,30 @@
     h += '<option value="price_desc"' + (sortBy==='price_desc'?' selected':'') + '>Price \u2193</option>';
     h += '<option value="name"' + (sortBy==='name'?' selected':'') + '>Name A-Z</option>';
     h += '</select></div>';
+
+    // Promotions: flyers, banners and ads managed in the admin app.
+    // Mobile: swipeable strip. Tablet: 2 columns. Laptop: 3 columns. One ad = full-width banner.
+    if (promotions.length) {
+      const nowMs = Date.now();
+      const one = promotions.length === 1;
+      h += '<section class="max-w-7xl mx-auto px-4 pb-4" aria-label="Promotions">';
+      h += '<div class="' + (one ? '' : 'flex gap-4 overflow-x-auto snap-x snap-mandatory pb-2 md:grid md:grid-cols-2 lg:grid-cols-3 md:overflow-visible md:pb-0') + '">';
+      promotions.forEach(function (pr) {
+        const soon = pr.startsAt && new Date(pr.startsAt).getTime() > nowMs;
+        const link = pr.linkUrl ? esc(pr.linkUrl) : '';
+        h += '<div class="relative bg-white rounded-xl shadow overflow-hidden ' + (one ? 'w-full' : 'shrink-0 w-[85%] snap-center sm:w-[60%] md:w-auto') + '">';
+        if (soon) h += '<span class="absolute top-2 left-2 z-10 bg-amber-500 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">Coming soon</span>';
+        if (pr.imageUrl) {
+          const im = '<img src="' + esc(absUrl(pr.imageUrl)) + '" alt="' + esc(pr.title) + '" class="w-full ' + (one ? 'h-48 sm:h-64 lg:h-80' : 'h-44 sm:h-52') + ' object-cover" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'" />';
+          h += link ? '<a href="' + link + '" target="_blank" rel="noopener">' + im + '</a>' : im;
+        }
+        h += '<div class="p-4"><h3 class="font-bold text-gray-900">' + esc(pr.title) + '</h3>';
+        if (pr.description) h += '<p class="text-sm text-gray-600 mt-1 line-clamp-2">' + esc(pr.description) + '</p>';
+        if (link) h += '<a href="' + link + '" target="_blank" rel="noopener" class="inline-block mt-3 bg-green-600 hover:bg-green-700 text-white text-xs font-bold px-4 py-2 rounded-lg transition">' + esc(pr.buttonLabel || 'Learn more') + '</a>';
+        h += '</div></div>';
+      });
+      h += '</div></section>';
+    }
 
     // Grid
     h += '<main class="max-w-7xl mx-auto px-4 pb-12">';
