@@ -93,6 +93,33 @@
   const WA_ICON = '<svg viewBox="0 0 24 24" class="w-4 h-4 fill-current"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.625.846 5.059 2.284 7.034L.789 23.492a.5.5 0 00.611.611l4.458-1.495A11.952 11.952 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 22c-2.336 0-4.512-.768-6.262-2.064l-.438-.332-2.639.885.885-2.639-.332-.438A9.955 9.955 0 012 12C2 6.486 6.486 2 12 2s10 4.486 10 10-4.486 10-10 10z"/></svg>';
   const WA_ICON_LG = WA_ICON.replace('w-4 h-4', 'w-5 h-5');
 
+  const SITE_URL = "https://pixelwiresolutionsapp.github.io/";
+  function productLink(p) { return SITE_URL + "?product=" + encodeURIComponent(p.slug || p.id); }
+  function copyProductLink(i) {
+    var p = products[i]; if (!p) return;
+    var link = productLink(p);
+    var done = function () { toast("Link copied: " + link); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, function () { window.prompt("Copy this link:", link); });
+    else window.prompt("Copy this link:", link);
+  }
+  function toast(msg) {
+    var t = document.createElement("div");
+    t.textContent = msg;
+    t.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;z-index:400;max-width:92vw;word-break:break-all";
+    document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2800);
+  }
+  // Open a product straight from a shared link: ?product=<slug or id>
+  var deepLinkHandled = false;
+  function openDeepLink() {
+    if (deepLinkHandled) return;
+    var want = new URLSearchParams(location.search).get("product");
+    if (!want) { deepLinkHandled = true; return; }
+    var found = products.find(function (p) { return p.slug === want || p.id === want; });
+    if (!found) return; // may appear once the live catalog loads
+    deepLinkHandled = true;
+    lightboxProduct = found; lightboxIdx = 0; render();
+  }
+
   function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
   function render() {
@@ -186,6 +213,7 @@
         h += '<div class="flex gap-2 mt-3">';
         if (p.inStock === false) h += '<button disabled class="flex-1 bg-gray-300 text-gray-500 text-xs font-bold py-2 rounded-lg cursor-not-allowed">Out of stock</button>'; else h += '<button onclick="orderProduct=products['+pi+'];custQty=1;delivery=\'pickup\';channel=\'whatsapp\';render()" class="flex-1 bg-green-600 hover:bg-green-700 text-white text-xs font-bold py-2 rounded-lg transition flex items-center justify-center gap-1">'+WA_ICON+' Order</button>';
         h += '<button onclick="lightboxProduct=products['+pi+'];lightboxIdx=0;render()" class="px-3 py-2 border border-gray-200 text-gray-500 hover:text-gray-700 hover:border-gray-300 text-xs rounded-lg transition">\u2699 Specs</button>';
+        h += '<button onclick="copyProductLink('+pi+')" title="Copy a link to this product" aria-label="Copy product link" class="px-3 py-2 border border-gray-200 text-gray-500 hover:text-gray-700 hover:border-gray-300 text-xs rounded-lg transition">\u{1F517}</button>';
         h += '</div></div></div>';
       });
       h += '</div>';
@@ -222,6 +250,7 @@
       if (lp.description) h += '<p class="text-sm text-gray-600 mt-2">'+esc(lp.description)+'</p>';
       if (lp.size&&lp.size!=='N/A') h += '<p class="text-sm text-gray-500 mt-1">Fits '+lp.size+' laptops</p>';
       const lpi = products.indexOf(lp);
+      h += '<button onclick="copyProductLink('+products.indexOf(lp)+')" class="mt-3 text-sm text-gray-500 hover:text-gray-800 underline">\u{1F517} Copy link to this product</button>';
       if (lp.inStock === false) h += '<div class="mt-4 w-full bg-gray-200 text-gray-600 font-bold py-3 rounded-lg text-center">Out of stock</div>'; else h += '<button onclick="orderProduct=products['+lpi+'];lightboxProduct=null;custQty=1;delivery=\'pickup\';channel=\'whatsapp\';render()" class="mt-4 w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-lg transition flex items-center justify-center gap-2">'+WA_ICON_LG+' Order via WhatsApp</button>';
       h += '</div></div></div>';
     }
@@ -269,6 +298,7 @@
 
   // Render immediately — data is already embedded
   render();
+  openDeepLink();
 
   // ─── Live catalog refresh ───
   // The embedded products are a build-time snapshot. This fetch pulls the
@@ -294,9 +324,9 @@
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (cats) {
             if (Array.isArray(cats) && cats.length) categories = cats;
-            render();
+            render(); openDeepLink();
           })
-          .catch(function () { render(); });
+          .catch(function () { render(); openDeepLink(); });
       })
       .catch(function () { /* offline — keep the embedded snapshot */ });
   })();
