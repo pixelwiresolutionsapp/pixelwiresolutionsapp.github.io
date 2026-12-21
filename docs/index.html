@@ -127,10 +127,10 @@
     h += '<div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-3">';
     h += '<a href="' + SITE_URL + '" class="shrink-0 order-1" aria-label="PixelWire Solutions home" onclick="activeCategory=\'all\';searchQuery=\'\';render();return false"><img src="logo-pixelwire.png" alt="PixelWire Solutions" class="h-10 sm:h-12 w-auto" /></a>';
     h += '<div class="order-3 sm:order-2 w-full sm:w-auto sm:flex-1 flex rounded-lg overflow-hidden border-2 border-[#0b4f8a] focus-within:border-[#1583d1] bg-white">';
-    h += '<select onchange="activeCategory=this.value;render()" aria-label="Category" class="hidden md:block bg-gray-100 text-gray-700 text-sm px-3 border-r border-gray-300 focus:outline-none max-w-[11rem]">';
-    h += '<option value="all"' + (activeCategory==='all'?' selected':'') + '>All</option>';
+    h += '<select onchange="activeCategory=this.value;render()" aria-label="Category" class="bg-gray-100 text-gray-700 text-sm px-2 sm:px-3 border-r border-gray-300 focus:outline-none max-w-[7.5rem] sm:max-w-[13rem]">';
+    h += '<option value="all"' + (activeCategory==='all'?' selected':'') + '>All (' + products.length + ')</option>';
     categories.filter(c => products.some(p => p.category.slug === c.slug)).forEach(c => {
-      h += '<option value="' + esc(c.slug) + '"' + (activeCategory===c.slug?' selected':'') + '>' + esc(c.name.trim()) + '</option>';
+      h += '<option value="' + esc(c.slug) + '"' + (activeCategory===c.slug?' selected':'') + '>' + esc(c.name.trim()) + ' (' + products.filter(p => p.category.slug === c.slug).length + ')</option>';
     });
     h += '</select>';
     h += '<input type="search" placeholder="Search products or models" id="searchInput" class="flex-1 min-w-0 px-4 py-2.5 text-gray-900 placeholder-gray-400 focus:outline-none" />';
@@ -139,16 +139,10 @@
     h += '<a href="https://wa.me/18767731173" target="_blank" rel="noopener" class="order-2 sm:order-3 ml-auto sm:ml-0 shrink-0 bg-green-600 hover:bg-green-700 text-white text-sm font-bold px-4 py-2.5 rounded-lg flex items-center gap-2 transition">' + WA_ICON + '<span class="hidden sm:inline">Order on WhatsApp</span><span class="sm:hidden">Order</span></a>';
     h += '</div></div></header>';
 
-    // Filter bar
+    // Result count + sort (categories live in the search bar's dropdown)
     h += '<div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap gap-2 items-center">';
-    h += '<button onclick="activeCategory=\'all\';render()" class="px-3 py-1.5 rounded-full text-sm font-semibold transition ' + (activeCategory === 'all' ? 'bg-[#1a1a2e] text-white' : 'bg-white text-gray-700 hover:bg-gray-100') + '">All (' + products.length + ')</button>';
-    categories.filter(c => products.some(p => p.category.slug === c.slug)).forEach(c => {
-      const cnt = products.filter(p => p.category.slug === c.slug).length;
-      const act = activeCategory === c.slug;
-      h += '<button onclick="activeCategory=\'' + c.slug + '\';render()" class="px-3 py-1.5 rounded-full text-sm font-semibold transition ' + (act ? 'bg-[#1a1a2e] text-white' : 'bg-white text-gray-700 hover:bg-gray-100') + '">';
-      if (c.icon) h += '<span class="mr-1">' + c.icon + '</span>';
-      h += c.name + ' (' + cnt + ')</button>';
-    });
+    h += '<span class="text-sm text-gray-600">' + (activeCategory === 'all' ? 'All products' : esc((categories.find(c => c.slug === activeCategory) || {name: 'Category'}).name.trim())) + ' \u00B7 <b>' + filtered.length + '</b> item' + (filtered.length === 1 ? '' : 's') + '</span>';
+    if (activeCategory !== 'all' || searchQuery) h += '<button onclick="activeCategory=\'all\';searchQuery=\'\';render()" class="text-sm text-blue-700 hover:underline">Clear filters</button>';
     h += '<select onchange="sortBy=this.value;render()" class="ml-auto px-3 py-1.5 rounded-lg border text-sm bg-white">';
     h += '<option value="sortOrder"' + (sortBy==='sortOrder'?' selected':'') + '>Default</option>';
     h += '<option value="price_asc"' + (sortBy==='price_asc'?' selected':'') + '>Price \u2191</option>';
