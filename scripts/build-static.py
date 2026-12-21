@@ -11,7 +11,7 @@ import sqlite3
 def load_data_from_api():
     """Fetch products and categories from the live Vercel API (latest data)."""
     import urllib.request
-    API = "https://temporary-snappy-beryl-va7pr0z.vercel.app/api"
+    API = "https://pixelwire-inv.vercel.app/api"
     req = urllib.request.Request(f"{API}/products?limit=300", headers={"User-Agent": "build-script/1.0"})
     with urllib.request.urlopen(req, timeout=30) as resp:
         prod_data = json.loads(resp.read())
@@ -106,6 +106,9 @@ def main():
   let promoTimer = null;
   let promoTouchStartX = 0;
   let deliveryRates = { kingston: 1500, islandwide: 3000 };
+
+  const PROMO_ORIGIN = "https://pixelwire-inv.vercel.app";
+  function absUrl(url) { return url && url.charAt(0) === "/" ? PROMO_ORIGIN + url : url; }
 
   function deliveryCostFor(key) {
     return key === "kgn" ? deliveryRates.kingston : key === "parish" ? deliveryRates.islandwide : 0;
