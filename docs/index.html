@@ -51,9 +51,69 @@
   let delivery = "pickup";
   let channel = "whatsapp";
   let promotions = [];
+  let promoIndex = 0;
+  let promoTimer = null;
+  let promoTouchStartX = 0;
+  let deliveryRates = { kingston: 1500, islandwide: 3000 };
   const PROMO_ORIGIN = "https://pixelwire-inv.vercel.app";
   function absUrl(u) { return u && u.charAt(0) === "/" ? PROMO_ORIGIN + u : u; }
 
+  function deliveryCostFor(key) {
+    return key === "kgn" ? deliveryRates.kingston : key === "parish" ? deliveryRates.islandwide : 0;
+  }
+  function deliveryRateText(value) {
+    return "$" + Number(value || 0).toLocaleString("en-JM", { maximumFractionDigits: 0 });
+  }
+  function deliveryLabelFor(key) {
+    return key === "kgn" ? "Kingston (" + deliveryRateText(deliveryRates.kingston) + ")" : key === "parish" ? "Islandwide (" + deliveryRateText(deliveryRates.islandwide) + ")" : "Pickup (free)";
+  }
+
+  function stopPromoAutoRotate() {
+    if (promoTimer) { window.clearInterval(promoTimer); promoTimer = null; }
+  }
+  function setPromoSlide(index) {
+    const slides = document.querySelectorAll("[data-promo-slide]");
+    if (!slides.length) return;
+    promoIndex = (index + slides.length) % slides.length;
+    slides.forEach(function (slide, i) {
+      slide.classList.toggle("hidden", i !== promoIndex);
+      slide.setAttribute("aria-hidden", i === promoIndex ? "false" : "true");
+    });
+    document.querySelectorAll("[data-promo-dot]").forEach(function (dot, i) {
+      const active = i === promoIndex;
+      dot.classList.toggle("bg-orange-500", active);
+      dot.classList.toggle("bg-white/50", !active);
+      dot.setAttribute("aria-current", active ? "true" : "false");
+    });
+  }
+  function startPromoAutoRotate() {
+    stopPromoAutoRotate();
+    const slides = document.querySelectorAll("[data-promo-slide]");
+    if (slides.length < 2) return;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    promoTimer = window.setInterval(function () { setPromoSlide(promoIndex + 1); }, 5000);
+  }
+  function changePromoSlide(delta) {
+    setPromoSlide(promoIndex + delta);
+    startPromoAutoRotate();
+  }
+  function initPromoCarousel() {
+    const carousel = document.getElementById("promoCarousel");
+    if (!carousel) { stopPromoAutoRotate(); return; }
+    const slides = carousel.querySelectorAll("[data-promo-slide]");
+    if (promoIndex >= slides.length) promoIndex = 0;
+    setPromoSlide(promoIndex);
+    carousel.onmouseenter = stopPromoAutoRotate;
+    carousel.onmouseleave = startPromoAutoRotate;
+    carousel.onfocusin = stopPromoAutoRotate;
+    carousel.onfocusout = startPromoAutoRotate;
+    carousel.ontouchstart = function (event) { promoTouchStartX = event.changedTouches[0].screenX; stopPromoAutoRotate(); };
+    carousel.ontouchend = function (event) {
+      const distance = event.changedTouches[0].screenX - promoTouchStartX;
+      if (Math.abs(distance) > 45) changePromoSlide(distance < 0 ? 1 : -1); else startPromoAutoRotate();
+    };
+    startPromoAutoRotate();
+  }
   function fmtPrice(p) {
     return "$" + p.toLocaleString("en-JM", { minimumFractionDigits: 2 });
   }
@@ -77,12 +137,12 @@
 
   function sendWhatsApp() {
     if (!orderProduct) return;
-    const deliveryCost = delivery === "kgn" ? 1500 : delivery === "parish" ? 3000 : 0;
+    const deliveryCost = deliveryCostFor(delivery);
     const total = orderProduct.price * custQty + deliveryCost;
     const msg = `Hi PixelWire! I'd like to order:\n\n` +
       `\u{1F4E6} ${orderProduct.brand.name} ${orderProduct.name}\n` +
       `\u{1F4B2} ${fmtPrice(orderProduct.price)} each \u00D7 ${custQty}\n` +
-      `\u{1F69A} Delivery: ${delivery === "pickup" ? "Pickup (free)" : delivery === "kgn" ? "Kingston ($1,500)" : "Islandwide ($3,000)"}\n` +
+      `\u{1F69A} Delivery: ${deliveryLabelFor(delivery)}\n` +
       `\u{1F4B0} Total: ${fmtPrice(total)} JMD\n\n` +
       `\u{1F464} Name: ${custName || "Not provided"}`;
     window.open("https://wa.me/18767731173?text=" + encodeURIComponent(msg), "_blank");
@@ -150,30 +210,43 @@
     h += '<option value="name"' + (sortBy==='name'?' selected':'') + '>Name A-Z</option>';
     h += '</select></div>';
 
-    // Promotions: flyers, banners and ads managed in the admin app.
-    // Mobile: swipeable strip. Tablet: 2 columns. Laptop: 3 columns. One ad = full-width banner.
+    // Active promotions rotate as one full-width banner carousel.
     if (promotions.length) {
       const nowMs = Date.now();
-      const one = promotions.length === 1;
-      h += '<section class="max-w-7xl mx-auto px-4 pb-4" aria-label="Promotions">';
-      h += '<div class="' + (one ? '' : 'flex gap-4 overflow-x-auto snap-x snap-mandatory pb-2 md:grid md:grid-cols-2 lg:grid-cols-3 md:overflow-visible md:pb-0') + '">';
-      promotions.forEach(function (pr) {
+      const multiple = promotions.length > 1;
+      h += '<section class="max-w-7xl mx-auto px-4 pb-5" aria-label="Promotions">';
+      h += '<div id="promoCarousel" class="relative overflow-hidden rounded-2xl shadow-lg bg-[#111827]">';
+      promotions.forEach(function (pr, index) {
         const soon = pr.startsAt && new Date(pr.startsAt).getTime() > nowMs;
-        const link = pr.linkUrl ? esc(pr.linkUrl) : '';
-        h += '<div class="relative bg-white rounded-xl shadow overflow-hidden ' + (one ? 'w-full' : 'shrink-0 w-[85%] snap-center sm:w-[60%] md:w-auto') + '">';
-        if (soon) h += '<span class="absolute top-2 left-2 z-10 bg-amber-500 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">Coming soon</span>';
+        const rawLink = pr.linkUrl && /^https?:\/\//i.test(pr.linkUrl) ? pr.linkUrl : "";
+        const link = rawLink ? esc(rawLink) : "";
+        h += '<article data-promo-slide="' + index + '" class="relative w-full ' + (index === 0 ? "" : "hidden") + '" aria-hidden="' + (index === 0 ? "false" : "true") + '">';
+        if (soon) h += '<span class="absolute top-3 left-3 z-20 bg-amber-500 text-white text-xs font-bold px-3 py-1 rounded-full">Coming soon</span>';
         if (pr.imageUrl) {
-          const im = '<img src="' + esc(absUrl(pr.imageUrl)) + '" alt="' + esc(pr.title) + '" class="w-full ' + (one ? 'h-48 sm:h-64 lg:h-72' : 'h-44 sm:h-52') + ' object-cover" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'" />';
-          h += link ? '<a href="' + link + '" target="_blank" rel="noopener" class="block">' + im + '</a>' : im;
+          const image = '<img src="' + esc(absUrl(pr.imageUrl)) + '" alt="' + esc(pr.title || "PixelWire promotion") + '" class="block h-full w-full object-contain" loading="eager" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'" />';
+          const imageFrame = '<div class="aspect-[3/1] w-full bg-[#111827]">' + image + '</div>';
+          h += link ? '<a href="' + link + '" target="_blank" rel="noopener noreferrer" class="block">' + imageFrame + '</a>' : imageFrame;
+        } else {
+          h += '<div class="flex aspect-[3/1] items-center justify-center bg-slate-900 px-6 py-10 text-center text-white"><h3 class="text-2xl font-bold">' + esc(pr.title || "PixelWire Promotion") + '</h3></div>';
         }
-        h += '<div class="p-4' + (one && pr.imageUrl ? ' lg:hidden' : '') + '"><h3 class="font-bold text-gray-900">' + esc(pr.title) + '</h3>';
-        if (pr.description) h += '<p class="text-sm text-gray-600 mt-1 line-clamp-2">' + esc(pr.description) + '</p>';
-        if (link) h += '<a href="' + link + '" target="_blank" rel="noopener" class="inline-block mt-3 bg-green-600 hover:bg-green-700 text-white text-xs font-bold px-4 py-2 rounded-lg transition">' + esc(pr.buttonLabel || 'Learn more') + '</a>';
-        h += '</div></div>';
+        h += '<div class="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-3">';
+        h += '<div class="min-w-0"><h3 class="font-bold text-gray-900">' + esc(pr.title || "Special promotion") + '</h3>';
+        if (pr.description) h += '<p class="mt-1 text-sm text-gray-600 line-clamp-2">' + esc(pr.description) + '</p>';
+        h += '</div>';
+        if (link) h += '<a href="' + link + '" target="_blank" rel="noopener noreferrer" class="shrink-0 rounded-lg bg-orange-600 px-4 py-2 text-sm font-bold text-white hover:bg-orange-700">' + esc(pr.buttonLabel || "Shop now") + '</a>';
+        h += '</div></article>';
       });
+      if (multiple) {
+        h += '<button type="button" onclick="changePromoSlide(-1)" aria-label="Previous promotion" class="absolute left-3 top-[38%] z-20 flex h-10 w-10 items-center justify-center rounded-full bg-black/55 text-2xl text-white shadow hover:bg-black/75">&#8249;</button>';
+        h += '<button type="button" onclick="changePromoSlide(1)" aria-label="Next promotion" class="absolute right-3 top-[38%] z-20 flex h-10 w-10 items-center justify-center rounded-full bg-black/55 text-2xl text-white shadow hover:bg-black/75">&#8250;</button>';
+        h += '<div class="flex items-center justify-center gap-2 bg-[#111827] py-3">';
+        promotions.forEach(function (_pr, index) {
+          h += '<button type="button" data-promo-dot="' + index + '" onclick="setPromoSlide(' + index + ');startPromoAutoRotate()" aria-label="Show promotion ' + (index + 1) + '" aria-current="' + (index === 0 ? "true" : "false") + '" class="h-2.5 w-2.5 rounded-full ' + (index === 0 ? "bg-orange-500" : "bg-white/50") + '"></button>';
+        });
+        h += '</div>';
+      }
       h += '</div></section>';
     }
-
     // Grid
     h += '<main class="max-w-7xl mx-auto px-4 pb-12">';
     if (loading) {
@@ -249,7 +322,7 @@
     // Order modal
     if (orderProduct) {
       const op = orderProduct;
-      const dc = delivery==="kgn"?1500:delivery==="parish"?3000:0;
+      const dc = deliveryCostFor(delivery);
       const tot = op.price*custQty+dc;
       h += '<div class="fixed inset-0 z-[200] bg-black/80 flex items-center justify-center p-4" onclick="orderProduct=null;render()">';
       h += '<div class="relative bg-white rounded-2xl max-w-md w-full" onclick="event.stopPropagation()">';
@@ -260,7 +333,7 @@
       h += '<label class="block mt-4"><span class="text-sm font-medium text-gray-700">Your Name</span><input type="text" id="custNameInput" placeholder="Enter your name" class="mt-1 w-full px-3 py-2 border rounded-lg text-sm focus:border-green-500 focus:outline-none" /></label>';
       h += '<label class="block mt-3"><span class="text-sm font-medium text-gray-700">Quantity</span><input type="number" min="1" id="custQtyInput" value="'+custQty+'" class="mt-1 w-full px-3 py-2 border rounded-lg text-sm focus:border-green-500 focus:outline-none" /></label>';
       h += '<div class="mt-3"><span class="text-sm font-medium text-gray-700 block mb-1">Delivery</span><div class="space-y-1">';
-      [{key:"pickup",label:"Pickup (Free)"},{key:"kgn",label:"Kingston ($1,500)"},{key:"parish",label:"Islandwide ($3,000)"}].forEach(o => {
+      [{key:"pickup",label:"Pickup (Free)"},{key:"kgn",label:deliveryLabelFor("kgn")},{key:"parish",label:deliveryLabelFor("parish")}].forEach(o => {
         h += '<button onclick="delivery=\''+o.key+'\';render()" class="w-full px-3 py-2 rounded-lg text-sm text-left border transition '+(delivery===o.key?'bg-green-50 border-green-500 font-semibold':'hover:bg-gray-50')+'">'+o.label+'</button>';
       });
       h += '</div></div>';
@@ -276,6 +349,7 @@
     }
 
     app.innerHTML = h;
+    initPromoCarousel();
 
     const sEl = document.getElementById("searchInput");
     if (sEl) {
@@ -301,6 +375,16 @@
   // (new products, price changes, renames) shows up here without a rebuild.
   (function () {
     var API = "https://pixelwire-inv.vercel.app/api";
+    fetch(API + "/store-settings", { headers: { Accept: "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data || !data.delivery) return;
+        var k = Number(data.delivery.kingston), i = Number(data.delivery.islandwide);
+        if (Number.isSafeInteger(k) && k >= 0) deliveryRates.kingston = k;
+        if (Number.isSafeInteger(i) && i >= 0) deliveryRates.islandwide = i;
+        render();
+      })
+      .catch(function () { /* keep the default rates if the settings API is unavailable */ });
     fetch(API + "/promotions", { headers: { Accept: "application/json" } })
       .then(function (r) { return r.ok ? r.json() : []; })
       .then(function (list) { if (Array.isArray(list)) { promotions = list; render(); } })
