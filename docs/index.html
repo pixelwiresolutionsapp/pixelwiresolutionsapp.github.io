@@ -95,19 +95,6 @@
 
   const SITE_URL = "https://pixelwiresolutionsapp.github.io/";
   function productLink(p) { return SITE_URL + "?product=" + encodeURIComponent(p.slug || p.id); }
-  function copyProductLink(i) {
-    var p = products[i]; if (!p) return;
-    var link = productLink(p);
-    var done = function () { toast("Link copied: " + link); };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, function () { window.prompt("Copy this link:", link); });
-    else window.prompt("Copy this link:", link);
-  }
-  function toast(msg) {
-    var t = document.createElement("div");
-    t.textContent = msg;
-    t.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;z-index:400;max-width:92vw;word-break:break-all";
-    document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2800);
-  }
   // Open a product straight from a shared link: ?product=<slug or id>
   var deepLinkHandled = false;
   function openDeepLink() {
@@ -213,7 +200,6 @@
         h += '<div class="flex gap-2 mt-3">';
         if (p.inStock === false) h += '<button disabled class="flex-1 bg-gray-300 text-gray-500 text-xs font-bold py-2 rounded-lg cursor-not-allowed">Out of stock</button>'; else h += '<button onclick="orderProduct=products['+pi+'];custQty=1;delivery=\'pickup\';channel=\'whatsapp\';render()" class="flex-1 bg-green-600 hover:bg-green-700 text-white text-xs font-bold py-2 rounded-lg transition flex items-center justify-center gap-1">'+WA_ICON+' Order</button>';
         h += '<button onclick="lightboxProduct=products['+pi+'];lightboxIdx=0;render()" class="px-3 py-2 border border-gray-200 text-gray-500 hover:text-gray-700 hover:border-gray-300 text-xs rounded-lg transition">\u2699 Specs</button>';
-        h += '<button onclick="copyProductLink('+pi+')" title="Copy a link to this product" aria-label="Copy product link" class="px-3 py-2 border border-gray-200 text-gray-500 hover:text-gray-700 hover:border-gray-300 text-xs rounded-lg transition">\u{1F517}</button>';
         h += '</div></div></div>';
       });
       h += '</div>';
@@ -250,7 +236,6 @@
       if (lp.description) h += '<p class="text-sm text-gray-600 mt-2">'+esc(lp.description)+'</p>';
       if (lp.size&&lp.size!=='N/A') h += '<p class="text-sm text-gray-500 mt-1">Fits '+lp.size+' laptops</p>';
       const lpi = products.indexOf(lp);
-      h += '<button onclick="copyProductLink('+products.indexOf(lp)+')" class="mt-3 text-sm text-gray-500 hover:text-gray-800 underline">\u{1F517} Copy link to this product</button>';
       if (lp.inStock === false) h += '<div class="mt-4 w-full bg-gray-200 text-gray-600 font-bold py-3 rounded-lg text-center">Out of stock</div>'; else h += '<button onclick="orderProduct=products['+lpi+'];lightboxProduct=null;custQty=1;delivery=\'pickup\';channel=\'whatsapp\';render()" class="mt-4 w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-lg transition flex items-center justify-center gap-2">'+WA_ICON_LG+' Order via WhatsApp</button>';
       h += '</div></div></div>';
     }
