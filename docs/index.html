@@ -140,14 +140,13 @@
       promotions.forEach(function (pr) {
         const soon = pr.startsAt && new Date(pr.startsAt).getTime() > nowMs;
         const link = pr.linkUrl ? esc(pr.linkUrl) : '';
-        h += '<div class="relative bg-white rounded-xl shadow overflow-hidden ' + (one ? 'w-full lg:flex lg:items-stretch' : 'shrink-0 w-[85%] snap-center sm:w-[60%] md:w-auto') + '">';
+        h += '<div class="relative bg-white rounded-xl shadow overflow-hidden ' + (one ? 'w-full' : 'shrink-0 w-[85%] snap-center sm:w-[60%] md:w-auto') + '">';
         if (soon) h += '<span class="absolute top-2 left-2 z-10 bg-amber-500 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">Coming soon</span>';
         if (pr.imageUrl) {
-          const im = '<img src="' + esc(absUrl(pr.imageUrl)) + '" alt="' + esc(pr.title) + '" class="w-full ' + (one ? 'h-48 sm:h-64 lg:h-80 lg:object-contain' : 'h-44 sm:h-52') + ' object-cover" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'" />';
-          const imw = one ? '<div class="lg:w-2/3 lg:shrink-0 lg:bg-gray-100">' + im + '</div>' : im;
-          h += link ? '<a href="' + link + '" target="_blank" rel="noopener" class="' + (one ? 'lg:w-2/3 lg:shrink-0 lg:bg-gray-100 block' : '') + '">' + im + '</a>' : imw;
+          const im = '<img src="' + esc(absUrl(pr.imageUrl)) + '" alt="' + esc(pr.title) + '" class="w-full ' + (one ? 'h-48 sm:h-64 lg:h-72' : 'h-44 sm:h-52') + ' object-cover" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'" />';
+          h += link ? '<a href="' + link + '" target="_blank" rel="noopener" class="block">' + im + '</a>' : im;
         }
-        h += '<div class="p-4' + (one ? ' lg:flex-1 lg:flex lg:flex-col lg:justify-center lg:p-10' : '') + '"><h3 class="font-bold text-gray-900' + (one ? ' lg:text-2xl' : '') + '">' + esc(pr.title) + '</h3>';
+        h += '<div class="p-4' + (one && pr.imageUrl ? ' lg:hidden' : '') + '"><h3 class="font-bold text-gray-900">' + esc(pr.title) + '</h3>';
         if (pr.description) h += '<p class="text-sm text-gray-600 mt-1 line-clamp-2">' + esc(pr.description) + '</p>';
         if (link) h += '<a href="' + link + '" target="_blank" rel="noopener" class="inline-block mt-3 bg-green-600 hover:bg-green-700 text-white text-xs font-bold px-4 py-2 rounded-lg transition">' + esc(pr.buttonLabel || 'Learn more') + '</a>';
         h += '</div></div>';
